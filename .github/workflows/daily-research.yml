@@ -36,10 +36,13 @@ jobs:
           MAX_RESULTS: "50"
         run: python src/trends.py
 
-      - name: Save research reports
+      - name: Select best content ideas
+        run: python src/idea_selector.py
+
+      - name: Save research and idea reports
         uses: actions/upload-artifact@v4
         with:
-          name: youtube-trend-reports
+          name: youtube-ai-reports
           path: reports/
           if-no-files-found: error
           retention-days: 7
