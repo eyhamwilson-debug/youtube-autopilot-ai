@@ -8,6 +8,9 @@ from pathlib import Path
 
 REPORTS = Path("reports")
 
+# لا نستخدم سرعة المشاهدات إلا إذا مرّت ساعة على الأقل بين الرصدين.
+MIN_OBSERVED_HOURS = 1.0
+
 GAME_KEYWORDS = [
     "gta", "grand theft auto", "minecraft", "roblox",
     "pubg", "fortnite", "valorant", "counter strike",
@@ -91,7 +94,7 @@ IDEAS = {
 
 
 def contains_keyword(title, keywords):
-    title = title.lower()
+    title = str(title or "").lower()
 
     for keyword in keywords:
         pattern = r"(?<!\w)" + re.escape(keyword.lower()) + r"(?!\w)"
@@ -122,9 +125,26 @@ def classify(title):
 
 def number(value):
     try:
-        return int(value or 0)
-    except (ValueError, TypeError):
+        if value is None or value == "":
+            return 0
+
+        return max(0, int(float(value)))
+
+    except (ValueError, TypeError, OverflowError):
         return 0
+
+
+def decimal(value):
+    try:
+        result = float(value)
+
+        if not math.isfinite(result):
+            return 0.0
+
+        return result
+
+    except (ValueError, TypeError, OverflowError):
+        return 0.0
 
 
 def load_videos():
@@ -135,6 +155,7 @@ def load_videos():
         data = json.loads(
             json_file.read_text(encoding="utf-8")
         )
+
         return data.get("videos", [])
 
     if csv_file.exists():
@@ -148,31 +169,71 @@ def load_videos():
     )
 
 
+def calculate_age(published):
+    try:
+        date = datetime.fromisoformat(
+            str(published).replace("Z", "+00:00")
+        )
+
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+
+        age = (
+            datetime.now(timezone.utc) - date
+        ).total_seconds() / 3600
+
+        return max(age, 0.1)
+
+    except (ValueError, TypeError):
+        return 168.0
+
+
 def analyze_video(video):
     title = video.get("title", "")
+
     views = number(video.get("views"))
     likes = number(video.get("likes"))
     comments = number(video.get("comments"))
 
     engagement = (likes + comments) / max(views, 1)
 
-    published = video.get("published_at", "")
+    age_hours = calculate_age(
+        video.get("published_at", "")
+    )
 
-    try:
-        date = datetime.fromisoformat(
-            published.replace("Z", "+00:00")
+    # سرعة المشاهدات منذ نشر الفيديو، وهي تقدير تقريبي فقط.
+    lifetime_velocity = views / max(age_hours, 1)
+
+    # بيانات المقارنة بين آخر عمليتي رصد.
+    observed_hours = decimal(
+        video.get("observed_hours")
+    )
+
+    views_gained = decimal(
+        video.get("views_gained")
+    )
+
+    observed_velocity = 0.0
+    observation_reliable = False
+
+    if (
+        observed_hours >= MIN_OBSERVED_HOURS
+        and views_gained >= 0
+    ):
+        observed_velocity = (
+            views_gained / observed_hours
         )
 
-        if date.tzinfo is None:
-            date = date.replace(tzinfo=timezone.utc)
+        observation_reliable = True
 
-        age_hours = max(
-            (datetime.now(timezone.utc) - date).total_seconds()
-            / 3600,
-            1
-        )
-    except (ValueError, TypeError):
-        age_hours = 168
+    # نعتمد على السرعة المرصودة عندما تكون فترة القياس كافية.
+    # وإلا نستخدم سرعة عمر الفيديو بوزن أقل.
+    if observation_reliable:
+        velocity = observed_velocity
+        velocity_source = "observed"
+    else:
+        velocity = lifetime_velocity
+        velocity_source = "lifetime_estimate"
 
     category = classify(title)
 
@@ -186,8 +247,14 @@ def analyze_video(video):
         "likes": likes,
         "comments": comments,
         "engagement": engagement,
-        "age_hours": age_hours,
-        "views_per_hour_estimate": views / age_hours,
+        "age_hours": round(age_hours, 2),
+        "lifetime_velocity": round(lifetime_velocity, 2),
+        "observed_hours": round(observed_hours, 3),
+        "views_gained": round(views_gained, 2),
+        "observed_velocity": round(observed_velocity, 2),
+        "velocity": round(velocity, 2),
+        "velocity_source": velocity_source,
+        "observation_reliable": observation_reliable,
         "copyright_risk": copyright_risk
     }
 
@@ -195,6 +262,11 @@ def analyze_video(video):
 def normalize(values):
     if not values:
         return []
+
+    values = [
+        max(0, decimal(value))
+        for value in values
+    ]
 
     low = min(values)
     high = max(values)
@@ -208,6 +280,18 @@ def normalize(values):
     ]
 
 
+def freshness_score(age_hours):
+    """
+    تقييم الحداثة:
+    أعلى تقييم للفيديوهات الجديدة،
+    وينخفض تدريجياً مع مرور الوقت.
+    """
+    return max(
+        0,
+        1 - (age_hours / 168)
+    )
+
+
 def main():
     videos = load_videos()
 
@@ -217,20 +301,21 @@ def main():
     analyzed = []
 
     for video in videos:
+        metrics = analyze_video(video)
+
         analyzed.append({
             "video": video,
-            "metrics": analyze_video(video)
+            "metrics": metrics
         })
 
+    # تحويل الأرقام إلى نطاق قابل للمقارنة.
     views_scores = normalize([
         math.log10(item["metrics"]["views"] + 1)
         for item in analyzed
     ])
 
-    speed_scores = normalize([
-        math.log10(
-            item["metrics"]["views_per_hour_estimate"] + 1
-        )
+    velocity_scores = normalize([
+        math.log10(item["metrics"]["velocity"] + 1)
         for item in analyzed
     ])
 
@@ -239,32 +324,60 @@ def main():
         for item in analyzed
     ])
 
+    growth_scores = normalize([
+        math.log10(
+            max(item["metrics"]["views_gained"], 0) + 1
+        )
+        if item["metrics"]["observation_reliable"]
+        else 0
+        for item in analyzed
+    ])
+
     for i, item in enumerate(analyzed):
         metrics = item["metrics"]
 
-        score = (
-            views_scores[i] * 35
-            + speed_scores[i] * 30
-            + engagement_scores[i] * 20
-            + (15 if metrics["age_hours"] <= 72 else 5)
+        freshness = freshness_score(
+            metrics["age_hours"]
         )
 
+        # السرعة المرصودة تحصل على وزن أكبر من التقدير القديم.
+        velocity_weight = (
+            25 if metrics["observation_reliable"]
+            else 12
+        )
+
+        score = (
+            views_scores[i] * 30
+            + velocity_scores[i] * velocity_weight
+            + engagement_scores[i] * 20
+            + freshness * 15
+            + growth_scores[i] * 10
+        )
+
+        # تخفيض للمحتوى الذي يحمل مؤشرات واضحة لمواد محمية.
+        # هذا مؤشر أولي وليس فحصاً قانونياً للمحتوى.
         if metrics["copyright_risk"]:
-            score -= 30
+            score -= 25
 
         if metrics["category"] == "music":
-            score -= 15
+            score -= 10
 
         if metrics["category"] == "film_tv":
-            score -= 15
+            score -= 10
 
-        item["score"] = round(max(score, 0), 2)
+        item["score"] = round(
+            max(0, min(score, 100)), 2
+        )
 
+    # تجميع النتائج حسب التصنيف.
     groups = {}
 
     for item in analyzed:
         category = item["metrics"]["category"]
-        groups.setdefault(category, []).append(item)
+
+        groups.setdefault(
+            category, []
+        ).append(item)
 
     category_results = []
 
@@ -280,8 +393,9 @@ def main():
             item["score"] for item in top_items
         ) / len(top_items)
 
-        # موازنة التقييم حسب حجم العينة
         sample_count = len(items)
+
+        # تقليل تأثير التصنيفات التي تعتمد على عينة صغيرة.
         prior_score = 40
         prior_strength = 5
 
@@ -290,18 +404,35 @@ def main():
             + prior_score * prior_strength
         ) / (sample_count + prior_strength)
 
+        reliable_count = sum(
+            1 for item in items
+            if item["metrics"]["observation_reliable"]
+        )
+
         category_results.append({
             "category": category,
             "score": round(adjusted_score, 2),
             "raw_score": round(average_score, 2),
-            "video_count": len(items),
+            "video_count": sample_count,
+            "reliable_observations": reliable_count,
             "ideas": IDEAS[category],
             "evidence": [
                 {
                     "title": item["video"].get("title", ""),
                     "channel": item["video"].get("channel", ""),
                     "views": item["metrics"]["views"],
+                    "likes": item["metrics"]["likes"],
+                    "comments": item["metrics"]["comments"],
+                    "engagement_percent": round(
+                        item["metrics"]["engagement"] * 100, 3
+                    ),
+                    "age_hours": item["metrics"]["age_hours"],
+                    "views_gained": item["metrics"]["views_gained"],
+                    "observed_hours": item["metrics"]["observed_hours"],
+                    "views_per_hour": item["metrics"]["velocity"],
+                    "velocity_source": item["metrics"]["velocity_source"],
                     "score": item["score"],
+                    "copyright_risk": item["metrics"]["copyright_risk"],
                     "url": item["video"].get("url", "")
                 }
                 for item in top_items
@@ -313,44 +444,84 @@ def main():
         reverse=True
     )
 
+    reliable_total = sum(
+        1 for item in analyzed
+        if item["metrics"]["observation_reliable"]
+    )
+
     result = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+
         "videos_analyzed": len(videos),
+
+        "reliable_observations": reliable_total,
+
         "warning": (
-            "التصنيف يعتمد على كلمات مفتاحية، "
-            "والتقييم أولي ولا يضمن نجاح المحتوى."
+            "التقييم تقديري ويعتمد على بيانات الفيديوهات المتاحة "
+            "وكلمات مفتاحية للتصنيف. سرعة المشاهدات لا تعتبر موثوقة "
+            "إلا إذا كانت فترة الرصد ساعة واحدة على الأقل. "
+            "مؤشرات حقوق النشر أولية ولا تثبت وجود مخالفة."
         ),
+
         "ranked_categories": category_results,
+
         "recommended_category": (
             category_results[0]["category"]
             if category_results else None
         )
     }
 
-    REPORTS.mkdir(exist_ok=True)
+    REPORTS.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     output = REPORTS / "selected_ideas.json"
 
     output.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
+        json.dumps(
+            result,
+            ensure_ascii=False,
+            indent=2
+        ),
         encoding="utf-8"
     )
 
     print("\n===== YOUTUBE CONTENT ANALYSIS =====")
+
     print(f"Videos analyzed: {len(videos)}")
 
-    for rank, category in enumerate(category_results, 1):
+    print(
+        f"Reliable observations: {reliable_total}"
+    )
+
+    for rank, category in enumerate(
+        category_results, 1
+    ):
         print(
             f"\n{rank}. {category['category']} "
             f"| Score: {category['score']}"
         )
 
-        print(f"Videos: {category['video_count']}")
+        print(
+            f"Videos: {category['video_count']}"
+        )
+
+        print(
+            "Reliable observations:",
+            category["reliable_observations"]
+        )
 
         for idea in category["ideas"]:
             print(f" - {idea}")
 
-    print("\nRecommended:", result["recommended_category"])
+    print(
+        "\nRecommended:",
+        result["recommended_category"]
+    )
+
     print("Saved:", output)
 
 
