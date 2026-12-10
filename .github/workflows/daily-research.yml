@@ -41,11 +41,12 @@ jobs:
           MAX_RESULTS: "50"
         run: python src/trends.py
 
-      - name: Select best content ideas
+      - name: Select ideas and produce video
         run: |
           python src/idea_selector.py
           python src/video_generator.py
           python src/voice_generator.py
+          python src/visual_generator.py
 
       - name: Save trend history to GitHub
         run: |
