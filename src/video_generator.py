@@ -1,7 +1,8 @@
 
 import json
-import random
 import re
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,7 +11,6 @@ INPUT_FILE = REPORTS / "selected_ideas.json"
 OUTPUT_FILE = REPORTS / "video_plan.json"
 
 LANGUAGES = {
-    "ar": "العربية",
     "tr": "التركية",
     "en": "الإنجليزية",
 }
@@ -18,9 +18,7 @@ LANGUAGES = {
 
 def load_data():
     if not INPUT_FILE.exists():
-        raise FileNotFoundError(
-            "selected_ideas.json not found. Run idea_selector.py first."
-        )
+        raise FileNotFoundError("selected_ideas.json not found.")
 
     with INPUT_FILE.open("r", encoding="utf-8") as file:
         return json.load(file)
@@ -36,148 +34,215 @@ def choose_category(data):
 
 
 def choose_video(category):
-    videos = category.get("top_videos", [])
+    videos = category.get("evidence", [])
 
     if not videos:
-        videos = category.get("evidence", [])
+        raise ValueError("No trend evidence found.")
 
-    if not videos:
-        return None
-
-    return max(
-        videos,
-        key=lambda video: float(video.get("score", 0))
-    )
+    return max(videos, key=lambda item: float(item.get("score", 0)))
 
 
 def clean_title(title):
-    title = re.sub(r"https?://\S+", "", str(title))
+    title = str(title)
+
+    removable = [
+        r"\|\s*official trailer.*$",
+        r"\|\s*official teaser.*$",
+        r"\|\s*official video.*$",
+        r"\|\s*trailer.*$",
+        r"\|\s*teaser.*$",
+        r"\s*official trailer.*$",
+        r"\s*official teaser.*$",
+    ]
+
+    for pattern in removable:
+        title = re.sub(pattern, "", title, flags=re.IGNORECASE)
+
+    title = re.sub(r"https?://\S+", "", title)
     title = re.sub(r"\s+", " ", title)
-    return title.strip()
+
+    return title.strip(" |-")
 
 
-def build_script(topic, category, language):
-    if language == "ar":
-        sections = [
+def wikipedia_search(topic, language):
+    query = urllib.parse.urlencode({
+        "action": "query",
+        "list": "search",
+        "srsearch": topic,
+        "format": "json",
+        "srlimit": 3,
+    })
+
+    url = f"https://{language}.wikipedia.org/w/api.php?{query}"
+
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "YouTubeAutopilotResearch/1.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    results = data.get("query", {}).get("search", [])
+
+    if not results:
+        return None
+
+    return results[0]["title"]
+
+
+def wikipedia_extract(page_title, language):
+    query = urllib.parse.urlencode({
+        "action": "query",
+        "prop": "extracts",
+        "exintro": "1",
+        "explaintext": "1",
+        "titles": page_title,
+        "format": "json",
+    })
+
+    url = f"https://{language}.wikipedia.org/w/api.php?{query}"
+
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "YouTubeAutopilotResearch/1.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = json.loads(response.read().decode("utf-8"))
+
+    pages = data.get("query", {}).get("pages", {})
+
+    for page in pages.values():
+        extract = page.get("extract", "").strip()
+
+        if len(extract) >= 250:
+            return extract
+
+    return None
+
+
+def research_topic(topic):
+    for language in ["tr", "en"]:
+        try:
+            page_title = wikipedia_search(topic, language)
+
+            if not page_title:
+                continue
+
+            extract = wikipedia_extract(page_title, language)
+
+            if extract:
+                return {
+                    "language": language,
+                    "page_title": page_title,
+                    "extract": extract,
+                    "url": (
+                        "https://"
+                        + language
+                        + ".wikipedia.org/wiki/"
+                        + urllib.parse.quote(page_title.replace(" ", "_"))
+                    ),
+                }
+
+        except Exception as error:
+            print(f"Wikipedia {language} search failed: {error}")
+
+    return None
+
+
+def split_sentences(text):
+    text = re.sub(r"\[\d+\]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+
+    return [
+        sentence.strip()
+        for sentence in sentences
+        if len(sentence.strip()) > 35
+    ]
+
+
+def build_script(topic, research):
+    language = research["language"]
+    sentences = split_sentences(research["extract"])
+
+    if len(sentences) < 2:
+        raise ValueError("Research source does not contain enough information.")
+
+    first = sentences[0]
+    second = sentences[1]
+    third = sentences[2] if len(sentences) > 2 else second
+    fourth = sentences[3] if len(sentences) > 3 else third
+
+    if language == "tr":
+        return [
             {
                 "scene": 1,
-                "duration": 8,
-                "heading": "المقدمة",
-                "narration": (
-                    f"هناك موضوع بدأ يجذب الانتباه مؤخراً: {topic}. "
-                    "لكن ما الذي يجعله مثيراً للاهتمام؟"
-                ),
-            },
-            {
-                "scene": 2,
-                "duration": 20,
-                "heading": "شرح الموضوع",
-                "narration": (
-                    f"دعونا نفهم موضوع {topic} بشكل مبسط، "
-                    "ونتعرف على أهم التفاصيل والسياق وراءه."
-                ),
-            },
-            {
-                "scene": 3,
-                "duration": 20,
-                "heading": "لماذا يتحدث الناس عنه؟",
-                "narration": (
-                    "الاهتمام بهذا الموضوع يعكس فضول الجمهور، "
-                    "لكن من المهم التمييز بين المعلومات المؤكدة والتوقعات."
-                ),
-            },
-            {
-                "scene": 4,
-                "duration": 12,
-                "heading": "الخاتمة",
-                "narration": (
-                    "هذه كانت نظرتنا الأولية إلى الموضوع. "
-                    "تابعونا لاكتشاف المزيد من القصص والمعلومات."
-                ),
-            },
-        ]
-
-    elif language == "tr":
-        sections = [
-            {
-                "scene": 1,
-                "duration": 8,
+                "duration": 10,
                 "heading": "Giriş",
                 "narration": (
-                    f"Son zamanlarda dikkat çeken bir konu var: {topic}. "
-                    "Peki bu konuyu ilginç yapan ne?"
+                    f"Bugün {topic} hakkında konuşacağız. "
+                    "Bu konunun arka planını ve önemli ayrıntılarını "
+                    "birlikte inceleyelim."
                 ),
             },
             {
                 "scene": 2,
                 "duration": 20,
-                "heading": "Konuya genel bakış",
-                "narration": (
-                    f"Bugün {topic} konusunu basitçe inceleyecek "
-                    "ve önemli ayrıntıları ele alacağız."
-                ),
+                "heading": "Konu hakkında",
+                "narration": first + " " + second,
             },
             {
                 "scene": 3,
                 "duration": 20,
-                "heading": "Neden ilgi görüyor?",
-                "narration": (
-                    "Bu konu insanların ilgisini çekiyor. "
-                    "Ancak doğrulanmış bilgilerle tahminleri ayırmak önemli."
-                ),
+                "heading": "Önemli ayrıntılar",
+                "narration": third + " " + fourth,
             },
             {
                 "scene": 4,
-                "duration": 12,
+                "duration": 10,
                 "heading": "Sonuç",
                 "narration": (
-                    "Bugünkü incelememiz burada sona eriyor. "
-                    "Yeni içerikler için bizi takip edin."
+                    "Bugün öğrendiğimiz önemli bilgiler bunlardı. "
+                    "Daha fazla içerik için bizi takip edin."
                 ),
             },
         ]
 
-    else:
-        sections = [
-            {
-                "scene": 1,
-                "duration": 8,
-                "heading": "Introduction",
-                "narration": (
-                    f"One topic has been attracting attention recently: {topic}. "
-                    "But what makes it interesting?"
-                ),
-            },
-            {
-                "scene": 2,
-                "duration": 20,
-                "heading": "Understanding the topic",
-                "narration": (
-                    f"Today, we are taking a closer look at {topic} "
-                    "and exploring its key details."
-                ),
-            },
-            {
-                "scene": 3,
-                "duration": 20,
-                "heading": "Why people are interested",
-                "narration": (
-                    "This topic has captured public attention. "
-                    "It is important to separate verified facts from speculation."
-                ),
-            },
-            {
-                "scene": 4,
-                "duration": 12,
-                "heading": "Conclusion",
-                "narration": (
-                    "That is our first look at this topic. "
-                    "Follow for more stories and explanations."
-                ),
-            },
-        ]
-
-    return sections
+    return [
+        {
+            "scene": 1,
+            "duration": 10,
+            "heading": "Introduction",
+            "narration": (
+                f"Today, we are exploring {topic}. "
+                "Let's look at its background and important details."
+            ),
+        },
+        {
+            "scene": 2,
+            "duration": 20,
+            "heading": "Background",
+            "narration": first + " " + second,
+        },
+        {
+            "scene": 3,
+            "duration": 20,
+            "heading": "Important details",
+            "narration": third + " " + fourth,
+        },
+        {
+            "scene": 4,
+            "duration": 10,
+            "heading": "Conclusion",
+            "narration": (
+                "Those were the key facts from our research. "
+                "Follow for more explanations and stories."
+            ),
+        },
+    ]
 
 
 def main():
@@ -187,24 +252,31 @@ def main():
     category = choose_category(data)
     video = choose_video(category)
 
-    if video is None:
-        raise ValueError("No video evidence available for the selected category.")
-
     topic = clean_title(video.get("title", ""))
 
     if not topic:
-        raise ValueError("Selected video has no usable title.")
+        raise ValueError("Selected topic has no usable title.")
 
-    # Temporary language rule:
-    # Türkiye is the current research region, so Turkish is the default.
-    # A later milestone will compare language performance using real data.
-    language = "tr"
+    print("Selected topic:", topic)
+    print("Researching topic...")
 
-    script = build_script(topic, category.get("category", "general"), language)
+    research = research_topic(topic)
+
+    if not research:
+        raise RuntimeError(
+            "No reliable research page found. "
+            "Video plan was not created."
+        )
+
+    print("Research source:", research["url"])
+
+    script = build_script(topic, research)
+
+    language = research["language"]
 
     plan = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "status": "script_plan_created",
+        "status": "researched_script_created",
         "category": category.get("category", "general"),
         "language": language,
         "language_name": LANGUAGES[language],
@@ -216,14 +288,22 @@ def main():
             "url": video.get("url"),
             "score": video.get("score"),
         },
+        "research": {
+            "source": "Wikipedia",
+            "source_language": language,
+            "page_title": research["page_title"],
+            "source_url": research["url"],
+            "source_extract": research["extract"],
+        },
         "video": {
-            "format": "original_trend_explainer",
+            "format": "researched_explainer",
             "estimated_duration_seconds": sum(
-                section["duration"] for section in script
+                scene["duration"] for scene in script
             ),
             "scenes": script,
         },
         "production": {
+            "research_completed": True,
             "script_created": True,
             "voiceover_created": False,
             "visuals_created": False,
@@ -231,18 +311,19 @@ def main():
             "uploaded": False,
         },
         "warning": (
-            "This is an initial script draft based on a trending topic. "
-            "It is not a researched or fact-checked final video."
+            "Research is based on a Wikipedia introduction. "
+            "Facts must be checked against additional sources "
+            "before publishing."
         ),
     }
 
     with OUTPUT_FILE.open("w", encoding="utf-8") as file:
         json.dump(plan, file, ensure_ascii=False, indent=2)
 
-    print("Video plan created successfully.")
+    print("Research-backed video plan created.")
     print("Topic:", topic)
-    print("Category:", plan["category"])
-    print("Language:", plan["language_name"])
+    print("Language:", LANGUAGES[language])
+    print("Scenes:", len(script))
     print("Output:", OUTPUT_FILE)
 
 
