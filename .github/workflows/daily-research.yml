@@ -1,0 +1,45 @@
+
+name: Daily YouTube Trend Research
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Research YouTube trends
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          REGION_CODE: TR
+          VIDEO_CATEGORY_ID: "0"
+          MAX_RESULTS: "50"
+        run: python src/trends.py
+
+      - name: Save research reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-trend-reports
+          path: reports/
+          if-no-files-found: error
+          retention-days: 7
