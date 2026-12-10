@@ -37,7 +37,9 @@ jobs:
         run: python src/trends.py
 
       - name: Select best content ideas
-        run: python src/idea_selector.py
+        run: |
+          python src/idea_selector.py
+          python src/video_generator.py
 
       - name: Save trend history to GitHub
         run: |
