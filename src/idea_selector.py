@@ -2,56 +2,131 @@
 import csv
 import json
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPORTS = Path("reports")
 
-KEYWORDS = {
-    "gaming": [
-        "gta", "minecraft", "roblox", "game", "gaming",
-        "oyun", "oynadım", "police", "simulator",
-        "survival", "gameplay"
-    ],
-    "film_tv": [
-        "trailer", "teaser", "official", "movie",
-        "film", "series", "episode", "marvel",
-        "godzilla", "avengers"
-    ],
-    "music": [
-        "music", "song", "official audio", "lyrics",
-        "remix", "audio", "topic", "şarkı"
-    ],
-}
-
-RISK_WORDS = [
-    "trailer", "teaser", "official soundtrack",
-    "official audio", "lyrics", "full movie",
-    "full episode", "music video"
+# كلمات محددة لألعاب الفيديو، بدلاً من كلمات عامة مثل "لعبة"
+GAME_KEYWORDS = [
+    "gta", "grand theft auto", "minecraft", "roblox",
+    "pubg", "fortnite", "valorant", "counter strike",
+    "counter-strike", "cs2", "call of duty", "warzone",
+    "free fire", "efootball", "fifa", "pes",
+    "euro truck simulator", "ets2", "farming simulator",
+    "ready or not", "bodycam", "among us",
+    "red dead redemption", "rdr2", "cyberpunk",
+    "assassin's creed", "hitman", "the sims",
+    "resident evil", "subnautica", "elden ring",
+    "forza", "need for speed"
 ]
 
-IDEA_TEMPLATES = {
+CHESS_KEYWORDS = [
+    "chess", "satranç", "satranç", "gukesh",
+    "fide", "checkmate", "şah mat"
+]
+
+SPORTS_KEYWORDS = [
+    "football", "soccer", "basketball", "tennis",
+    "volleyball", "boxing", "ufc", "formula 1",
+    "f1 race", "maç özeti", "gol", "transfer"
+]
+
+MUSIC_KEYWORDS = [
+    "official audio", "music video", "lyrics",
+    "remix", "song", "şarkı", "sarki",
+    "official video", "live performance",
+    "album", "single"
+]
+
+FILM_KEYWORDS = [
+    "trailer", "teaser", "official trailer",
+    "movie", "film", "series", "episode",
+    "marvel", "avengers", "godzilla",
+    "netflix", "hbo max", "disney"
+]
+
+RISK_KEYWORDS = [
+    "official trailer", "teaser", "full movie",
+    "full episode", "official audio",
+    "music video", "official soundtrack",
+    "lyrics"
+]
+
+IDEAS = {
     "gaming": [
-        "تحدي داخل لعبة مشهورة بقواعد غير معتادة",
-        "تجربة لعبة ومحاولة تحقيق هدف صعب",
-        "مقارنة طرق اللعب واكتشاف أفضل استراتيجية",
-        "قصة لعب أصلية بتعليق صوتي ومونتاج خاص"
+        "تحدي أصلي داخل لعبة رائجة بقواعد غير معتادة",
+        "تجربة هدف صعب داخل لعبة معروفة",
+        "مقارنة استراتيجيات وطرق لعب مختلفة",
+        "قصة لعب أصلية بتعليق صوتي ومونتاج خاص",
+        "اختبار أسرار وميزات داخل لعبة مشهورة"
+    ],
+    "chess": [
+        "شرح مباراة شطرنج مثيرة بأسلوب مبسط",
+        "تحليل أخطاء واستراتيجيات اللاعبين",
+        "تحديات شطرنج للمبتدئين",
+        "شرح حركة أو خدعة شطرنج غير متوقعة"
+    ],
+    "sports": [
+        "تحليل مباراة أو حدث رياضي",
+        "شرح قصة لاعب أو فريق",
+        "مقارنة أداء اللاعبين والإحصائيات",
+        "شرح لحظات رياضية مثيرة"
     ],
     "film_tv": [
-        "تحليل نظريات وتوقعات حول الأعمال الترفيهية",
-        "شرح قصة أو شخصية بأسلوب أصلي",
-        "مقارنة أعمال وشخصيات مع تحليل خاص"
+        "تحليل قصة أو شخصية بأسلوب أصلي",
+        "شرح نظريات وتوقعات حول الأعمال الترفيهية",
+        "مقارنة شخصيات وأحداث مع تحليل خاص"
     ],
     "music": [
-        "محتوى تحليلي عن اتجاهات الموسيقى",
+        "تحليل اتجاه موسيقي بأسلوب أصلي",
         "شرح تطور نوع موسيقي أو ظاهرة موسيقية"
     ],
     "general": [
         "قصة معلوماتية مشوقة ببحث وتعليق أصلي",
         "تجربة أو تحدٍ بفكرة مبتكرة",
         "شرح موضوع رائج بأسلوب مبسط"
-    ],
+    ]
 }
+
+
+def contains_keyword(title, keywords):
+    title = title.lower()
+
+    for keyword in keywords:
+        pattern = r"(?<!\w)" + re.escape(keyword.lower()) + r"(?!\w)"
+        if re.search(pattern, title):
+            return True
+
+    return False
+
+
+def classify(title):
+    # ترتيب التصنيف مهم لمنع الخلط بين المجالات
+    if contains_keyword(title, MUSIC_KEYWORDS):
+        return "music"
+
+    if contains_keyword(title, FILM_KEYWORDS):
+        return "film_tv"
+
+    if contains_keyword(title, CHESS_KEYWORDS):
+        return "chess"
+
+    if contains_keyword(title, SPORTS_KEYWORDS):
+        return "sports"
+
+    if contains_keyword(title, GAME_KEYWORDS):
+        return "gaming"
+
+    return "general"
+
+
+def number(value):
+    try:
+        return int(value or 0)
+    except (ValueError, TypeError):
+        return 0
 
 
 def load_videos():
@@ -59,7 +134,9 @@ def load_videos():
     csv_file = REPORTS / "trends.csv"
 
     if json_file.exists():
-        data = json.loads(json_file.read_text(encoding="utf-8"))
+        data = json.loads(
+            json_file.read_text(encoding="utf-8")
+        )
         return data.get("videos", [])
 
     if csv_file.exists():
@@ -73,24 +150,7 @@ def load_videos():
     )
 
 
-def classify(title):
-    title_lower = title.lower()
-
-    for category, words in KEYWORDS.items():
-        if any(word in title_lower for word in words):
-            return category
-
-    return "general"
-
-
-def number(value):
-    try:
-        return int(value or 0)
-    except (ValueError, TypeError):
-        return 0
-
-
-def video_metrics(video):
+def analyze_video(video):
     title = video.get("title", "")
     views = number(video.get("views"))
     likes = number(video.get("likes"))
@@ -99,33 +159,38 @@ def video_metrics(video):
     engagement = (likes + comments) / max(views, 1)
 
     published = video.get("published_at", "")
+
     try:
-        published_date = datetime.fromisoformat(
+        date = datetime.fromisoformat(
             published.replace("Z", "+00:00")
         )
+
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+
         age_hours = max(
-            (datetime.now(timezone.utc) - published_date).total_seconds()
+            (datetime.now(timezone.utc) - date).total_seconds()
             / 3600,
             1
         )
     except (ValueError, TypeError):
         age_hours = 168
 
-    views_per_hour = views / age_hours
+    category = classify(title)
 
-    risk = any(
-        word in title.lower() for word in RISK_WORDS
+    copyright_risk = contains_keyword(
+        title, RISK_KEYWORDS
     )
 
     return {
-        "category": classify(title),
+        "category": category,
         "views": views,
         "likes": likes,
         "comments": comments,
         "engagement": engagement,
         "age_hours": age_hours,
-        "views_per_hour": views_per_hour,
-        "copyright_risk": risk,
+        "views_per_hour_estimate": views / age_hours,
+        "copyright_risk": copyright_risk
     }
 
 
@@ -139,22 +204,24 @@ def normalize(values):
     if high == low:
         return [0.5] * len(values)
 
-    return [(value - low) / (high - low) for value in values]
+    return [
+        (value - low) / (high - low)
+        for value in values
+    ]
 
 
 def main():
     videos = load_videos()
 
     if not videos:
-        raise ValueError("ملف الترندات لا يحتوي على فيديوهات.")
+        raise ValueError("لا توجد فيديوهات للتحليل.")
 
     analyzed = []
 
     for video in videos:
-        metrics = video_metrics(video)
         analyzed.append({
             "video": video,
-            "metrics": metrics
+            "metrics": analyze_video(video)
         })
 
     views_scores = normalize([
@@ -163,7 +230,9 @@ def main():
     ])
 
     speed_scores = normalize([
-        math.log10(item["metrics"]["views_per_hour"] + 1)
+        math.log10(
+            item["metrics"]["views_per_hour_estimate"] + 1
+        )
         for item in analyzed
     ])
 
@@ -172,13 +241,13 @@ def main():
         for item in analyzed
     ])
 
-    for index, item in enumerate(analyzed):
+    for i, item in enumerate(analyzed):
         metrics = item["metrics"]
 
         score = (
-            views_scores[index] * 35
-            + speed_scores[index] * 30
-            + engagement_scores[index] * 20
+            views_scores[i] * 35
+            + speed_scores[i] * 30
+            + engagement_scores[i] * 20
             + (15 if metrics["age_hours"] <= 72 else 5)
         )
 
@@ -193,7 +262,6 @@ def main():
 
         item["score"] = round(max(score, 0), 2)
 
-    # تجميع النتائج حسب نوع المحتوى
     groups = {}
 
     for item in analyzed:
@@ -203,7 +271,11 @@ def main():
     category_results = []
 
     for category, items in groups.items():
-        items.sort(key=lambda x: x["score"], reverse=True)
+        items.sort(
+            key=lambda item: item["score"],
+            reverse=True
+        )
+
         top_items = items[:5]
 
         average_score = sum(
@@ -214,7 +286,7 @@ def main():
             "category": category,
             "score": round(average_score, 2),
             "video_count": len(items),
-            "ideas": IDEA_TEMPLATES[category],
+            "ideas": IDEAS[category],
             "evidence": [
                 {
                     "title": item["video"].get("title", ""),
@@ -228,7 +300,7 @@ def main():
         })
 
     category_results.sort(
-        key=lambda x: x["score"],
+        key=lambda item: item["score"],
         reverse=True
     )
 
@@ -236,8 +308,8 @@ def main():
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "videos_analyzed": len(videos),
         "warning": (
-            "هذا تقييم أولي مبني على عينة الترندات، "
-            "وليس ضماناً لنجاح القناة أو تحقيق الربح."
+            "التصنيف يعتمد على كلمات مفتاحية، "
+            "والتقييم أولي ولا يضمن نجاح المحتوى."
         ),
         "ranked_categories": category_results,
         "recommended_category": (
@@ -249,12 +321,13 @@ def main():
     REPORTS.mkdir(exist_ok=True)
 
     output = REPORTS / "selected_ideas.json"
+
     output.write_text(
         json.dumps(result, ensure_ascii=False, indent=2),
         encoding="utf-8"
     )
 
-    print("\n===== AI CONTENT IDEA SELECTOR =====")
+    print("\n===== YOUTUBE CONTENT ANALYSIS =====")
     print(f"Videos analyzed: {len(videos)}")
 
     for rank, category in enumerate(category_results, 1):
@@ -263,10 +336,13 @@ def main():
             f"| Score: {category['score']}"
         )
 
-        for idea in category["ideas"]:
-            print(f"   - {idea}")
+        print(f"Videos: {category['video_count']}")
 
-    print(f"\nSaved report: {output}")
+        for idea in category["ideas"]:
+            print(f" - {idea}")
+
+    print("\nRecommended:", result["recommended_category"])
+    print("Saved:", output)
 
 
 if __name__ == "__main__":
