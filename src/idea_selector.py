@@ -8,7 +8,6 @@ from pathlib import Path
 
 REPORTS = Path("reports")
 
-# كلمات محددة لألعاب الفيديو، بدلاً من كلمات عامة مثل "لعبة"
 GAME_KEYWORDS = [
     "gta", "grand theft auto", "minecraft", "roblox",
     "pubg", "fortnite", "valorant", "counter strike",
@@ -23,7 +22,7 @@ GAME_KEYWORDS = [
 ]
 
 CHESS_KEYWORDS = [
-    "chess", "satranç", "satranç", "gukesh",
+    "chess", "satranç", "gukesh",
     "fide", "checkmate", "şah mat"
 ]
 
@@ -103,7 +102,6 @@ def contains_keyword(title, keywords):
 
 
 def classify(title):
-    # ترتيب التصنيف مهم لمنع الخلط بين المجالات
     if contains_keyword(title, MUSIC_KEYWORDS):
         return "music"
 
@@ -282,9 +280,20 @@ def main():
             item["score"] for item in top_items
         ) / len(top_items)
 
+        # موازنة التقييم حسب حجم العينة
+        sample_count = len(items)
+        prior_score = 40
+        prior_strength = 5
+
+        adjusted_score = (
+            average_score * sample_count
+            + prior_score * prior_strength
+        ) / (sample_count + prior_strength)
+
         category_results.append({
             "category": category,
-            "score": round(average_score, 2),
+            "score": round(adjusted_score, 2),
+            "raw_score": round(average_score, 2),
             "video_count": len(items),
             "ideas": IDEAS[category],
             "evidence": [
