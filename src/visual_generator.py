@@ -197,7 +197,7 @@ def main():
     with PLAN_FILE.open("r", encoding="utf-8") as file:
         plan = json.load(file)
 
-    scenes = plan.get("scenes", [])
+    scenes = plan.get("video", {}).get("scenes", [])
 
     if not scenes:
         raise ValueError("No scenes found in video_plan.json")
