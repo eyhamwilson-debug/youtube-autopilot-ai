@@ -104,6 +104,11 @@ def contains_keyword(title, keywords):
 
 
 def classify(title):
+    # Gaming has priority so game-related trailers or updates are not
+    # incorrectly classified as film/TV content.
+    if contains_keyword(title, GAME_KEYWORDS):
+        return "gaming"
+
     if contains_keyword(title, MUSIC_KEYWORDS):
         return "music"
 
@@ -115,9 +120,6 @@ def classify(title):
 
     if contains_keyword(title, SPORTS_KEYWORDS):
         return "sports"
-
-    if contains_keyword(title, GAME_KEYWORDS):
-        return "gaming"
 
     return "general"
 
@@ -263,10 +265,19 @@ def main():
     analyzed = []
 
     for video in videos:
-        analyzed.append({
-            "video": video,
-            "metrics": analyze_video(video)
-        })
+        metrics = analyze_video(video)
+        if metrics["category"] == "gaming":
+            analyzed.append({
+                "video": video,
+                "metrics": metrics
+            })
+
+    if not analyzed:
+        raise ValueError(
+            "لم يتم العثور على فيديوهات Gaming ضمن نتائج البحث. "
+            "لن أختار أفلاماً أو محتوى عاماً بديلاً. "
+            "يجب تحسين مصدر الترندات في src/trends.py ليجلب فيديوهات ألعاب."
+        )
 
     views_scores = normalize([
         math.log10(item["metrics"]["views"] + 1)
@@ -329,8 +340,9 @@ def main():
     groups = {}
 
     for item in analyzed:
-        category = item["metrics"]["category"]
-        groups.setdefault(category, []).append(item)
+        # Safety filter: this file is now a Gaming-only selector.
+        if item["metrics"]["category"] == "gaming":
+            groups.setdefault("gaming", []).append(item)
 
     category_results = []
 
@@ -415,10 +427,7 @@ def main():
             "مؤشرات حقوق النشر أولية ولا تثبت وجود مخالفة."
         ),
         "ranked_categories": category_results,
-        "recommended_category": (
-            category_results[0]["category"]
-            if category_results else None
-        )
+        "recommended_category": "gaming"
     }
 
     REPORTS.mkdir(parents=True, exist_ok=True)
@@ -430,7 +439,7 @@ def main():
         encoding="utf-8"
     )
 
-    print("\n===== YOUTUBE CONTENT ANALYSIS =====")
+    print("\n===== GAMING-ONLY YOUTUBE ANALYSIS =====")
     print(f"Videos analyzed: {len(videos)}")
     print(f"Reliable observations: {reliable_total}")
 
