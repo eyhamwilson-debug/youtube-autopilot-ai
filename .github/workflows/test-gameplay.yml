@@ -31,5 +31,5 @@ jobs:
       - name: Validate gameplay library
         run: python -m json.tool data/gameplay_library.json
 
-      - name: Run gameplay test
-        run: python -m src.gameplay.test_gameplay
+      - name: Run gameplay engine tests
+        run: python -m src.gameplay.test_gameplay -v
