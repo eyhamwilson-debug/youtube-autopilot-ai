@@ -1,0 +1,30 @@
+
+name: Test Gameplay Engine
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax
+        run: python -m compileall -q src/gameplay
+
+      - name: Validate gameplay library
+        run: python -m json.tool data/gameplay_library.json
+
+      - name: Run gameplay test
+        run: python -m src.gameplay.test_gameplay
