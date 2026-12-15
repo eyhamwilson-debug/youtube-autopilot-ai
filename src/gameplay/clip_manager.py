@@ -28,17 +28,25 @@ def add_licensed_clip(
     creator,
     license_name,
     license_url,
-    rights_confirmed=False
+    rights_confirmed=False,
+    commercial_use_allowed=False,
+    attribution_required=False,
+    attribution_text=""
 ):
-    if not all([
+    required = [
         game,
         file,
         scene_type,
         creator,
         license_name,
         license_url
-    ]):
+    ]
+
+    if not all(required):
         raise ValueError("All clip details are required.")
+
+    if attribution_required and not attribution_text.strip():
+        raise ValueError("Attribution text is required.")
 
     library = load_library()
 
@@ -55,6 +63,9 @@ def add_licensed_clip(
         "license_name": license_name,
         "license_url": license_url,
         "rights_confirmed": rights_confirmed,
+        "commercial_use_allowed": commercial_use_allowed,
+        "attribution_required": attribution_required,
+        "attribution_text": attribution_text.strip(),
         "verified": False
     }
 
