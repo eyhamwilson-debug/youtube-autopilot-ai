@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from rights_checker import verify_clip
+from src.gameplay.rights_checker import verify_clip
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY_FILE = ROOT / "data" / "gameplay_library.json"
