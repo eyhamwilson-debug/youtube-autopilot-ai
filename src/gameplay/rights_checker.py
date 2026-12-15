@@ -6,8 +6,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 def verify_clip(clip):
     """
-    Check file existence and declared usage rights.
-    This function does not modify the clip.
+    Check local file existence and declared usage rights.
+    License claims must be reviewed manually.
     """
 
     file_path = clip.get("file", "").strip()
@@ -30,14 +30,24 @@ def verify_clip(clip):
             return False, "Original recording ownership not confirmed."
 
     elif source == "licensed":
-        if not clip.get("license_url"):
-            return False, "Missing license URL."
+        required_fields = [
+            "license_url",
+            "license_name"
+        ]
 
-        if not clip.get("license_name"):
-            return False, "Missing license information."
+        for field in required_fields:
+            if not clip.get(field):
+                return False, f"Missing {field}."
 
         if not clip.get("rights_confirmed", False):
             return False, "License terms have not been reviewed."
+
+        if not clip.get("commercial_use_allowed", False):
+            return False, "Commercial usage permission not confirmed."
+
+        if clip.get("attribution_required", False):
+            if not clip.get("attribution_text"):
+                return False, "Required attribution text is missing."
 
     else:
         return False, "Unknown gameplay source."
