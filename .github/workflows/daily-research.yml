@@ -42,10 +42,13 @@ jobs:
         run: python src/trends.py
 
       - name: Select ideas and produce video
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           python src/idea_selector.py
           python src/video_generator.py
           python src/voice_generator.py
+          python src/stock_footage.py
           python src/visual_generator.py
 
       - name: Save trend history to GitHub
