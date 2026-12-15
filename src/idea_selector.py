@@ -212,8 +212,14 @@ def analyze_video(video):
 
     title = video.get("title", "")
 
+    category = (
+        "gaming"
+        if str(video.get("category_id", "")) == "20"
+        else classify(title)
+    )
+
     return {
-        "category": classify(title),
+        "category": category,
         "views": views,
         "likes": likes,
         "comments": comments,
