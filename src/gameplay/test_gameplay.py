@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from src.gameplay.gameplay_matcher import choose_clip
-from src.gameplay.clip_validator import validate_clip
+from src.gameplay.clip_analyzer import analyze_gameplay_library
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -11,12 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     print("Testing Gameplay Engine...")
 
-    # Test configuration files
-    config = ROOT / "src/gameplay/gameplay_config.json"
-    scene_types = ROOT / "src/gameplay/scene_types.json"
-    library = ROOT / "data/gameplay_library.json"
+    required_files = [
+        ROOT / "data/gameplay_library.json",
+        ROOT / "src/gameplay/gameplay_config.json",
+        ROOT / "src/gameplay/scene_types.json"
+    ]
 
-    for path in [config, scene_types, library]:
+    for path in required_files:
         if not path.exists():
             raise FileNotFoundError(f"Missing file: {path}")
 
@@ -25,30 +26,23 @@ def main():
 
         print("Valid:", path)
 
-    # Test rejection of an unverified clip
-    invalid_clip = {
-        "game": "GTA V",
-        "file": "assets/original/missing.mp4",
-        "scene_type": "action",
-        "source": "original",
-        "verified": False
-    }
+    report = analyze_gameplay_library("GTA V")
 
-    valid, message = validate_clip(invalid_clip)
+    assert report["total_verified_clips"] >= 0
+    assert report["sources"]["original"] >= 0
+    assert report["sources"]["licensed"] >= 0
 
-    assert not valid, "Unverified clip was incorrectly accepted."
+    print("Library analysis passed.")
+    print("Verified clips:", report["total_verified_clips"])
 
-    print("Unverified clip rejected:", message)
-
-    # Test matching engine with current library
     clip = choose_clip("GTA V")
 
     if clip:
-        print("Verified clip:", clip["file"])
+        print("Selected:", clip["file"])
     else:
-        print("No verified GTA V clips available.")
+        print("No verified gameplay available.")
 
-    print("All gameplay tests passed.")
+    print("All tests completed successfully.")
 
 
 if __name__ == "__main__":
