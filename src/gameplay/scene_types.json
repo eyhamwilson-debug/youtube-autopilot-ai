@@ -1,0 +1,15 @@
+{
+  "scene_types": [
+    "action",
+    "combat",
+    "driving",
+    "exploration",
+    "stealth",
+    "building",
+    "survival",
+    "tutorial",
+    "cinematic",
+    "boss_fight",
+    "multiplayer"
+  ]
+}
