@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 
-LIBRARY_FILE = Path("data/gameplay_library.json")
+ROOT = Path(__file__).resolve().parents[2]
+LIBRARY_FILE = ROOT / "data" / "gameplay_library.json"
 
 
 def load_library():
@@ -15,9 +16,12 @@ def load_library():
         return json.load(file)
 
 
-def add_clip(clip):
-    library = load_library()
+def save_library(library):
+    with LIBRARY_FILE.open("w", encoding="utf-8") as file:
+        json.dump(library, file, ensure_ascii=False, indent=2)
 
+
+def add_clip(clip):
     required = [
         "game",
         "file",
@@ -33,30 +37,37 @@ def add_clip(clip):
         raise ValueError("Source must be original or licensed.")
 
     if clip["source"] == "licensed":
-        if not clip.get("license_url"):
-            raise ValueError("Licensed clips require a license URL.")
+        license_fields = [
+            "license_url",
+            "license_name"
+        ]
 
-    clip["verified"] = False
+        for field in license_fields:
+            if not clip.get(field):
+                raise ValueError(f"Licensed clips require {field}.")
 
-    library["clips"].append(clip)
+    library = load_library()
 
-    with LIBRARY_FILE.open("w", encoding="utf-8") as file:
-        json.dump(library, file, ensure_ascii=False, indent=2)
+    new_path = Path(clip["file"]).as_posix().casefold()
+
+    for existing in library.get("clips", []):
+        existing_path = Path(
+            existing.get("file", "")
+        ).as_posix().casefold()
+
+        if existing_path == new_path:
+            raise ValueError("This gameplay file is already registered.")
+
+    new_clip = dict(clip)
+    new_clip["verified"] = False
+
+    library["clips"].append(new_clip)
+    save_library(library)
 
     print("Gameplay clip added successfully.")
-    print("Game:", clip["game"])
-    print("Source:", clip["source"])
+    print("Game:", new_clip["game"])
+    print("Source:", new_clip["source"])
 
 
 if __name__ == "__main__":
-    example_clip = {
-        "game": "GTA V",
-        "file": "assets/original/gta5_drive.mp4",
-        "scene_type": "driving",
-        "source": "original",
-        "creator": "You",
-        "license_url": "",
-        "verified": False
-    }
-
-    add_clip(example_clip)
+    print("Gameplay clip manager is ready.")
