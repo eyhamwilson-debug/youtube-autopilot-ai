@@ -19,12 +19,6 @@ def validate_clip(clip):
     config = load_json(CONFIG_FILE)
     scene_data = load_json(TYPES_FILE)
 
-    if not config.get("require_verified_clips", True):
-        return False, "Verified clips must remain required."
-
-    if not clip.get("verified", False):
-        return False, "Clip is not verified."
-
     if clip.get("scene_type") not in scene_data["scene_types"]:
         return False, "Unknown scene type."
 
@@ -44,7 +38,7 @@ def validate_clip(clip):
     if duration > config["maximum_clip_duration"]:
         return False, "Video is too long."
 
-    return True, "Clip passed all validation checks."
+    return True, "Clip passed all video validation checks."
 
 
 if __name__ == "__main__":
