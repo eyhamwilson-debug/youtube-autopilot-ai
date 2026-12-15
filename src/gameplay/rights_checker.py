@@ -6,11 +6,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 def verify_clip(clip):
     """
-    Verify that a gameplay clip has a real local file
-    and sufficient rights information.
+    Check file existence and declared usage rights.
+    This function does not modify the clip.
     """
-
-    clip["verified"] = False
 
     file_path = clip.get("file", "").strip()
 
@@ -44,8 +42,7 @@ def verify_clip(clip):
     else:
         return False, "Unknown gameplay source."
 
-    clip["verified"] = True
-    return True, "Clip passed the metadata and file checks."
+    return True, "File and declared rights checks passed."
 
 
 if __name__ == "__main__":
