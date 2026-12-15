@@ -1,0 +1,16 @@
+{
+  "sources_priority": [
+    "original",
+    "licensed"
+  ],
+  "supported_formats": [
+    ".mp4",
+    ".mkv",
+    ".mov",
+    ".webm"
+  ],
+  "minimum_clip_duration": 5,
+  "maximum_clip_duration": 120,
+  "require_verified_clips": true,
+  "fallback_if_no_match": "skip_scene"
+}
