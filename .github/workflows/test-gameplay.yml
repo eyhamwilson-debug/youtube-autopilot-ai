@@ -20,8 +20,13 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
       - name: Check Python syntax
-        run: python -m compileall -q src/gameplay
+        run: python -m compileall -q src
 
       - name: Validate gameplay library
         run: python -m json.tool data/gameplay_library.json
