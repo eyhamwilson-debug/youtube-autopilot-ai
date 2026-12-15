@@ -1,5 +1,4 @@
 
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,17 +51,66 @@ class RightsCheckerTests(unittest.TestCase):
         result, message = verify_clip(clip)
         self.assertFalse(result)
 
-    def test_licensed_clip_requires_rights(self):
+    def licensed_clip(self):
         clip = dict(self.clip)
         clip.update({
             "source": "licensed",
-            "license_url": "",
-            "license_name": "",
-            "rights_confirmed": False
+            "license_url": "https://example.com/license",
+            "license_name": "Test License",
+            "rights_confirmed": True,
+            "commercial_use_allowed": True,
+            "attribution_required": False,
+            "attribution_text": ""
         })
+        return clip
+
+    def test_valid_licensed_clip(self):
+        result, message = verify_clip(self.licensed_clip())
+        self.assertTrue(result)
+
+    def test_missing_license_url(self):
+        clip = self.licensed_clip()
+        clip["license_url"] = ""
 
         result, message = verify_clip(clip)
         self.assertFalse(result)
+
+    def test_missing_license_name(self):
+        clip = self.licensed_clip()
+        clip["license_name"] = ""
+
+        result, message = verify_clip(clip)
+        self.assertFalse(result)
+
+    def test_rights_not_confirmed(self):
+        clip = self.licensed_clip()
+        clip["rights_confirmed"] = False
+
+        result, message = verify_clip(clip)
+        self.assertFalse(result)
+
+    def test_commercial_use_not_allowed(self):
+        clip = self.licensed_clip()
+        clip["commercial_use_allowed"] = False
+
+        result, message = verify_clip(clip)
+        self.assertFalse(result)
+
+    def test_required_attribution_missing(self):
+        clip = self.licensed_clip()
+        clip["attribution_required"] = True
+        clip["attribution_text"] = ""
+
+        result, message = verify_clip(clip)
+        self.assertFalse(result)
+
+    def test_required_attribution_present(self):
+        clip = self.licensed_clip()
+        clip["attribution_required"] = True
+        clip["attribution_text"] = "Creator name"
+
+        result, message = verify_clip(clip)
+        self.assertTrue(result)
 
 
 class ClipValidatorTests(unittest.TestCase):
@@ -124,4 +172,4 @@ class ClipValidatorTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)
