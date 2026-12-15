@@ -3,15 +3,13 @@ import json
 from pathlib import Path
 
 from src.gameplay.rights_checker import verify_clip
+from src.gameplay.clip_validator import validate_clip
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY_FILE = ROOT / "data" / "gameplay_library.json"
 
 
 def load_library():
-    if not LIBRARY_FILE.exists():
-        raise FileNotFoundError("Gameplay library not found.")
-
     with LIBRARY_FILE.open("r", encoding="utf-8") as file:
         return json.load(file)
 
@@ -36,16 +34,24 @@ def find_matching_clips(game, scene_type=None, source=None):
         if source and clip.get("source") != source:
             continue
 
-        valid, reason = verify_clip(clip)
+        rights_ok, rights_message = verify_clip(clip)
+        format_ok, format_message = validate_clip(clip)
+
+        valid = rights_ok and format_ok
+
+        message = (
+            rights_message if not rights_ok
+            else format_message
+        )
 
         if clip.get("verified") != valid:
             changed = True
 
-        if clip.get("verification_message") != reason:
+        if clip.get("verification_message") != message:
             changed = True
 
         clip["verified"] = valid
-        clip["verification_message"] = reason
+        clip["verification_message"] = message
 
         if valid:
             matches.append(clip)
@@ -57,23 +63,15 @@ def find_matching_clips(game, scene_type=None, source=None):
 
 
 def choose_clip(game, scene_type=None):
-    original = find_matching_clips(
-        game,
-        scene_type,
-        source="original"
-    )
+    for source in ["original", "licensed"]:
+        matches = find_matching_clips(
+            game,
+            scene_type,
+            source
+        )
 
-    if original:
-        return original[0]
-
-    licensed = find_matching_clips(
-        game,
-        scene_type,
-        source="licensed"
-    )
-
-    if licensed:
-        return licensed[0]
+        if matches:
+            return matches[0]
 
     return None
 
@@ -82,7 +80,6 @@ if __name__ == "__main__":
     clip = choose_clip("GTA V", "action")
 
     if clip:
-        print("Verified gameplay found:")
-        print(json.dumps(clip, ensure_ascii=False, indent=2))
+        print("Verified gameplay found:", clip["file"])
     else:
-        print("No verified gameplay found.")
+        print("No suitable verified gameplay found.")
